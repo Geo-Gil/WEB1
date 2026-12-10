@@ -1,0 +1,345 @@
+<title>Geo의 할 일 메모장</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="theme-color" content="#2348b8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* Layout: phone-first single column. Sticky summary header, grouped list (overdue / today / upcoming / no date / done),
+   floating + button that opens a bottom sheet used for both adding and editing. */
+:root {
+  --bg: #eef1f4;
+  --paper: #ffffff;
+  --ink: #1b2430;
+  --muted: #5f6b7a;
+  --line: #d6dce4;
+  --accent: #2348b8;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3e9fa;
+  --warn: #b4421d;
+  --warn-soft: #fbe9e2;
+  --ok: #2f7a4f;
+  --scrim: rgba(15, 20, 28, 0.45);
+  --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161c; --paper: #1a2029; --ink: #e6ebf2; --muted: #95a1b2; --line: #2c3542;
+    --accent: #8aa6ff; --accent-ink: #0f1420; --accent-soft: #232f4d; --warn: #ff9a73; --warn-soft: #3a2420; --ok: #7fcf9d;
+    --scrim: rgba(0, 0, 0, 0.6);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161c; --paper: #1a2029; --ink: #e6ebf2; --muted: #95a1b2; --line: #2c3542;
+  --accent: #8aa6ff; --accent-ink: #0f1420; --accent-soft: #232f4d; --warn: #ff9a73; --warn-soft: #3a2420; --ok: #7fcf9d;
+  --scrim: rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.5;
+  padding-left: max(14px, env(safe-area-inset-left, 0px));
+  padding-right: max(14px, env(safe-area-inset-right, 0px));
+  padding-block: 0 calc(110px + env(safe-area-inset-bottom, 0px));
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+
+header.top {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg);
+  padding-block: 16px 10px; display: flex; flex-direction: column; gap: 8px;
+}
+.titlerow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+h1 { font-size: 1.5rem; margin: 0; letter-spacing: -0.01em; }
+.today { font-family: var(--font-mono); color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+.summary { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill { font-size: 0.8rem; padding: 3px 10px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); color: var(--muted); font-variant-numeric: tabular-nums; }
+.pill.hot { background: var(--warn-soft); border-color: transparent; color: var(--warn); font-weight: 500; }
+.reminder { font-size: 0.8rem; color: var(--muted); }
+.reminder b { font-family: var(--font-mono); color: var(--accent); font-weight: 500; }
+
+section h2 { font-size: 0.78rem; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px 4px; display: flex; gap: 6px; align-items: baseline; }
+section h2 .n { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+section.overdue h2, section.today h2 { color: var(--warn); }
+ul.list { list-style: none; margin: 0; padding: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+ul.list li { display: grid; grid-template-columns: 44px 1fr; align-items: start; border-top: 1px solid var(--line); }
+ul.list li:first-child { border-top: 0; }
+.check {
+  width: 44px; height: 52px; border: 0; background: transparent; padding: 0; display: grid; place-items: center; cursor: pointer;
+}
+.check span {
+  width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--muted); display: grid; place-items: center;
+  color: var(--accent-ink); font-size: 14px; font-weight: 700;
+}
+li.done .check span { background: var(--ok); border-color: var(--ok); color: var(--paper); }
+.item {
+  min-width: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left;
+  padding: 13px 14px 13px 2px; cursor: pointer; display: flex; flex-direction: column; gap: 3px;
+}
+.title { font-weight: 500; overflow-wrap: anywhere; }
+li.done .title { text-decoration: line-through; color: var(--muted); }
+.note { color: var(--muted); font-size: 0.86rem; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; }
+.chip { font-family: var(--font-mono); font-size: 0.74rem; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.chip.late { background: var(--warn-soft); color: var(--warn); }
+.empty { padding: 28px 18px; text-align: center; color: var(--muted); background: var(--paper); border: 1px dashed var(--line); border-radius: 14px; }
+.status { font-size: 0.86rem; color: var(--warn); text-align: center; }
+details.donebox summary { cursor: pointer; list-style: none; font-size: 0.78rem; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px 4px; }
+details.donebox summary::-webkit-details-marker { display: none; }
+.linkbtn { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 0.82rem; padding: 10px 4px; cursor: pointer; text-decoration: underline; }
+
+.fab {
+  position: fixed; z-index: 6;
+  right: calc(18px + env(safe-area-inset-right, 0px));
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  height: 58px; padding: 0 22px 0 18px; border-radius: 29px; border: 0;
+  background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; font-size: 1rem;
+  display: flex; align-items: center; gap: 8px; cursor: pointer;
+  box-shadow: 0 6px 20px rgba(35, 72, 184, 0.35);
+}
+.fab .plus { font-size: 1.6rem; line-height: 1; margin-top: -2px; }
+
+.scrim { position: fixed; inset: 0; z-index: 20; background: var(--scrim); }
+.sheet {
+  position: fixed; z-index: 21; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 640px;
+  background: var(--paper); border-radius: 18px 18px 0 0;
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  display: flex; flex-direction: column; gap: 12px; max-height: 92%; overflow-y: auto;
+}
+.grab { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 4px; }
+.sheet h3 { margin: 0; font-size: 1.05rem; }
+.sheet input, .sheet textarea {
+  font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 10px; padding: 12px; width: 100%;
+}
+.sheet textarea { resize: vertical; min-height: 72px; }
+.sheet label.lbl { font-size: 0.8rem; color: var(--muted); }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.quick button {
+  font: inherit; font-size: 0.85rem; padding: 7px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: transparent; color: var(--ink);
+}
+.quick button.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 500; }
+.duerow { display: flex; gap: 8px; align-items: center; }
+.duerow input { font-family: var(--font-mono); font-size: 15px; }
+.actions { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+.actions .sp { flex: 1; }
+.btn { font: inherit; border-radius: 10px; padding: 12px 18px; cursor: pointer; border: 1px solid var(--line); background: transparent; color: var(--ink); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
+.btn.danger { color: var(--warn); border-color: transparent; padding-left: 4px; }
+.btn:disabled { opacity: .5; }
+input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .sheet:not([hidden]) { animation: up .18s ease-out; }
+  @keyframes up { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
+}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="titlerow"><h1>할 일 메모장</h1><span class="today" id="today"></span></div>
+    <div class="summary" id="summary"><span class="pill">불러오는 중…</span></div>
+    <div class="reminder">매일 <b>07:00 KST</b> 미완료 항목을 메일로 보내드려요</div>
+  </header>
+
+  <div class="status" id="status" hidden></div>
+  <div id="groups"></div>
+  <div class="empty" id="empty">메모를 불러오는 중…</div>
+
+  <details class="donebox" id="donebox" hidden>
+    <summary id="donesum">완료함 ▸</summary>
+    <ul class="list" id="done-list"></ul>
+    <button class="linkbtn" id="clear-done" type="button">완료 항목 모두 지우기</button>
+  </details>
+</div>
+
+<button class="fab" id="fab" type="button" aria-label="할 일 추가"><span class="plus">+</span>추가</button>
+
+<div class="scrim" id="scrim" hidden></div>
+<form class="sheet" id="sheet" hidden autocomplete="off" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <div class="grab"></div>
+  <h3 id="sheet-title">새 할 일</h3>
+  <input id="f-title" maxlength="200" placeholder="무엇을 기억해야 하나요?" aria-label="할 일" enterkeyhint="done">
+  <textarea id="f-note" rows="3" maxlength="2000" placeholder="메모 (선택)" aria-label="메모"></textarea>
+  <label class="lbl" for="f-due">마감일</label>
+  <div class="quick" id="quick">
+    <button type="button" data-q="today">오늘</button>
+    <button type="button" data-q="tomorrow">내일</button>
+    <button type="button" data-q="monday">다음 주 월</button>
+    <button type="button" data-q="week">1주 뒤</button>
+    <button type="button" data-q="none">없음</button>
+  </div>
+  <div class="duerow"><input type="date" id="f-due"></div>
+  <div class="actions">
+    <button class="btn danger" id="f-delete" type="button" hidden>삭제</button>
+    <span class="sp"></span>
+    <button class="btn" id="f-cancel" type="button">취소</button>
+    <button class="btn primary" id="f-save" type="submit">저장</button>
+  </div>
+</form>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const pad = (n) => String(n).padStart(2, "0");
+  const ymd = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  const todayStr = () => ymd(new Date());
+  const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d); };
+  const days = ["일", "월", "화", "수", "목", "금", "토"];
+  const fmtDue = (s) => { const d = new Date(s + "T00:00:00"); return (d.getMonth() + 1) + "/" + d.getDate() + "(" + days[d.getDay()] + ")"; };
+  $("today").textContent = todayStr().replace(/-/g, ".") + " (" + days[new Date().getDay()] + ")";
+
+  let col = null, items = [], editing = null, clearArmed = false, delArmed = false;
+
+  function showStatus(msg) { const s = $("status"); s.textContent = msg; s.hidden = !msg; }
+
+  /* ---------- 목록 ---------- */
+  function dueChip(it) {
+    if (!it.due) return null;
+    const c = document.createElement("span"); c.className = "chip"; const t = todayStr();
+    if (!it.done && it.due < t) {
+      const late = Math.round((new Date(t) - new Date(it.due)) / 86400000);
+      c.classList.add("late"); c.textContent = fmtDue(it.due) + " · " + late + "일 지남";
+    } else if (!it.done && it.due === t) { c.classList.add("late"); c.textContent = "오늘 마감"; }
+    else c.textContent = "마감 " + fmtDue(it.due);
+    return c;
+  }
+
+  function row(it) {
+    const li = document.createElement("li"); if (it.done) li.classList.add("done");
+    const chk = document.createElement("button"); chk.type = "button"; chk.className = "check";
+    chk.setAttribute("aria-label", it.done ? "미완료로 되돌리기" : "완료로 표시");
+    const box = document.createElement("span"); box.textContent = it.done ? "✓" : ""; chk.appendChild(box);
+    chk.onclick = () => {
+      if (!col) return;
+      col.doc(it.id).update({ done: !it.done, doneAt: it.done ? null : Date.now() })
+        .catch(() => showStatus("저장하지 못했어요. 다시 눌러주세요."));
+    };
+    const body = document.createElement("button"); body.type = "button"; body.className = "item";
+    body.setAttribute("aria-label", it.title + " 수정");
+    const title = document.createElement("span"); title.className = "title"; title.textContent = it.title || ""; body.appendChild(title);
+    if (it.note) { const n = document.createElement("span"); n.className = "note"; n.textContent = it.note.replace(/\n{2,}/g, "\n"); body.appendChild(n); }
+    const chip = dueChip(it);
+    if (chip) { const m = document.createElement("span"); m.className = "meta"; m.appendChild(chip); body.appendChild(m); }
+    body.onclick = () => openSheet(it);
+    li.append(chk, body);
+    return li;
+  }
+
+  function section(cls, label, list) {
+    const s = document.createElement("section"); s.className = cls;
+    const h = document.createElement("h2"); h.textContent = label + " ";
+    const n = document.createElement("span"); n.className = "n"; n.textContent = list.length; h.appendChild(n);
+    const ul = document.createElement("ul"); ul.className = "list";
+    list.forEach((i) => ul.appendChild(row(i)));
+    s.append(h, ul); return s;
+  }
+
+  function render() {
+    const t = todayStr();
+    const byDue = (a, b) => (a.due || "9999") === (b.due || "9999") ? (a.createdAt || 0) - (b.createdAt || 0) : ((a.due || "9999") < (b.due || "9999") ? -1 : 1);
+    const open = items.filter((i) => !i.done).sort(byDue);
+    const overdue = open.filter((i) => i.due && i.due < t);
+    const today = open.filter((i) => i.due === t);
+    const later = open.filter((i) => i.due && i.due > t);
+    const nodue = open.filter((i) => !i.due);
+    const done = items.filter((i) => i.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+
+    const sum = $("summary"); sum.replaceChildren();
+    const pill = (txt, hot) => { const p = document.createElement("span"); p.className = "pill" + (hot ? " hot" : ""); p.textContent = txt; sum.appendChild(p); };
+    if (overdue.length) pill("지남 " + overdue.length, true);
+    if (today.length) pill("오늘 " + today.length, true);
+    pill("남은 일 " + open.length);
+    if (done.length) pill("완료 " + done.length);
+
+    const g = $("groups"); g.replaceChildren();
+    if (overdue.length) g.appendChild(section("overdue", "마감 지남", overdue));
+    if (today.length) g.appendChild(section("today", "오늘", today));
+    if (later.length) g.appendChild(section("later", "예정", later));
+    if (nodue.length) g.appendChild(section("nodue", "마감 없음", nodue));
+    g.style.display = open.length ? "flex" : "none"; g.style.flexDirection = "column"; g.style.gap = "18px";
+
+    const e = $("empty"); e.hidden = !!open.length;
+    e.textContent = done.length ? "남은 일이 없어요. 오늘도 수고했어요!" : "아직 메모가 없어요. 아래 + 버튼으로 첫 할 일을 적어보세요.";
+
+    $("donebox").hidden = !done.length;
+    $("donesum").textContent = "완료함 " + done.length + "개 ▸";
+    const dl = $("done-list"); dl.replaceChildren(); done.forEach((i) => dl.appendChild(row(i)));
+  }
+
+  /* ---------- 추가 / 수정 시트 ---------- */
+  function markQuick() {
+    const v = $("f-due").value, map = { today: addDays(0), tomorrow: addDays(1), monday: nextMonday(), week: addDays(7), none: "" };
+    document.querySelectorAll("#quick button").forEach((b) => b.classList.toggle("on", map[b.dataset.q] === v));
+  }
+  function nextMonday() { const d = new Date(); const add = ((8 - d.getDay()) % 7) || 7; d.setDate(d.getDate() + add); return ymd(d); }
+
+  function openSheet(it) {
+    editing = it || null; delArmed = false;
+    $("sheet-title").textContent = it ? "할 일 수정" : "새 할 일";
+    $("f-title").value = it ? it.title : "";
+    $("f-note").value = it ? (it.note || "") : "";
+    $("f-due").value = it ? (it.due || "") : "";
+    $("f-delete").hidden = !it; $("f-delete").textContent = "삭제";
+    $("f-save").textContent = it ? "저장" : "추가";
+    markQuick();
+    $("scrim").hidden = false; $("sheet").hidden = false; $("fab").hidden = true;
+    if (!it) setTimeout(() => $("f-title").focus(), 50);
+  }
+  function closeSheet() { $("scrim").hidden = true; $("sheet").hidden = true; $("fab").hidden = false; editing = null; }
+
+  $("fab").onclick = () => openSheet(null);
+  $("scrim").onclick = closeSheet;
+  $("f-cancel").onclick = closeSheet;
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });
+  $("f-due").addEventListener("input", markQuick);
+  document.querySelectorAll("#quick button").forEach((b) => b.onclick = () => {
+    const q = b.dataset.q;
+    $("f-due").value = q === "today" ? addDays(0) : q === "tomorrow" ? addDays(1) : q === "monday" ? nextMonday() : q === "week" ? addDays(7) : "";
+    markQuick();
+  });
+
+  $("sheet").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const title = $("f-title").value.trim();
+    if (!title) { $("f-title").focus(); return; }
+    if (!col) { showStatus("저장소에 연결되지 않았어요. claude.ai에 로그인한 상태에서 열어주세요."); return; }
+    const data = { title, note: $("f-note").value.trim(), due: $("f-due").value || "" };
+    $("f-save").disabled = true;
+    try {
+      if (editing) await col.doc(editing.id).update(data);
+      else await col.add(Object.assign(data, { done: false, createdAt: Date.now(), doneAt: null }));
+      showStatus(""); closeSheet();
+    } catch (err) { showStatus("저장하지 못했어요. 잠시 후 다시 시도해주세요."); }
+    $("f-save").disabled = false;
+  });
+
+  $("f-delete").onclick = () => {
+    if (!editing || !col) return;
+    if (!delArmed) { delArmed = true; $("f-delete").textContent = "한 번 더 누르면 삭제"; return; }
+    const id = editing.id; closeSheet();
+    col.doc(id).delete().catch(() => showStatus("삭제하지 못했어요."));
+  };
+
+  $("clear-done").onclick = () => {
+    const btn = $("clear-done");
+    if (!clearArmed) { clearArmed = true; btn.textContent = "한 번 더 누르면 완료 항목이 모두 지워져요"; setTimeout(() => { clearArmed = false; btn.textContent = "완료 항목 모두 지우기"; }, 3000); return; }
+    clearArmed = false; btn.textContent = "완료 항목 모두 지우기";
+    items.filter((i) => i.done).forEach((i) => col && col.doc(i.id).delete().catch(() => {}));
+  };
+
+  /* ---------- 데이터 연결 ---------- */
+  (async () => {
+    const timer = setTimeout(() => { if (!col) $("empty").textContent = "불러오는 데 시간이 걸리고 있어요. 로그인 상태를 확인해주세요."; }, 10000);
+    const db = window.claude && window.claude.use ? await window.claude.use("db") : null;
+    if (!db) { clearTimeout(timer); $("empty").textContent = "claude.ai에 로그인한 상태에서 열어야 메모를 볼 수 있어요."; $("summary").replaceChildren(); return; }
+    col = db.collection("todos");
+    col.onSnapshot((snap) => {
+      clearTimeout(timer);
+      items = snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+      render();
+    }, () => { clearTimeout(timer); showStatus("메모를 불러오지 못했어요. 새로고침해 주세요."); });
+  })();
+})();
+</script>
